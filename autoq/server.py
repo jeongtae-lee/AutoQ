@@ -23,14 +23,19 @@ NOTES = ("bpm", "key", "energy", "drop", "brk", "drop2", "outro", "vocal", "firs
 VERSION = tomllib.loads((HERE.parent / "pyproject.toml").read_text("utf-8"))["project"]["version"]
 
 
+def open_spotify():
+    """스포티파이 앱을 뒤에서 켠다. 켰으면 True."""
+    return subprocess.run(["/usr/bin/open", "-g", "-a", "Spotify"], capture_output=True).returncode == 0
+
+
 class App:
     """화면이 부르는 기능. 메서드 이름이 /api/이름 이 된다."""
 
-    def __init__(self, folder=None, spotify=None, open_browser=webbrowser.open):
+    def __init__(self, folder=None, spotify=None, open_browser=webbrowser.open, open_spotify=open_spotify):
         folder = Path(folder or default_folder())
         self.data = JsonFile(folder / "data.json", {"tracks": {}, "mixes": {}})
         self.spotify = spotify or Spotify(JsonFile(folder / "login.json", {}))
-        self.open_browser, self.origin = open_browser, ""
+        self.open_browser, self.open_spotify, self.origin = open_browser, open_spotify, ""
 
     def api_state(self, _):
         return {**self.spotify.status(), **self.data.read(), "version": VERSION}
@@ -114,6 +119,26 @@ class App:
         made["done"] = True
         self._made(a["id"], made)
         return made
+
+    def api_play(self, a):
+        uri, seconds = str(a["uri"]), max(0, float(a.get("seconds") or 0))
+        if not uri.startswith("spotify:track:"):
+            raise AppError("들을 수 없는 곡이에요.")
+        device = self.spotify.computer()
+        if not device:
+            if not self.open_spotify():
+                raise AppError("Mac에 스포티파이 앱이 있어야 들을 수 있어요. 설치하고 로그인한 뒤 다시 눌러 주세요.")
+            for _ in range(10):
+                self.spotify.sleep(1)
+                device = self.spotify.computer()
+                if device:
+                    break
+            else:
+                raise AppError("스포티파이 앱이 아직 준비되지 않았어요. 앱에 같은 계정으로 로그인했는지 보고 다시 눌러 주세요.")
+        self.spotify.play(device, uri, seconds)
+
+    def api_pause(self, _):
+        self.spotify.pause()
 
     def api_update(self, _):
         r = subprocess.run(["/bin/bash", str(HERE.parent / "install.sh")], capture_output=True, text=True, timeout=600)
