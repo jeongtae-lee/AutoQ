@@ -9,7 +9,7 @@ import urllib.request
 from pathlib import Path
 
 from autoq.errors import AppError
-from autoq.server import App, make_server
+from autoq.server import VERSION, App, make_server, newer
 from autoq.spotify import Spotify
 from autoq.store import JsonFile
 
@@ -150,6 +150,19 @@ class Case(unittest.TestCase):
         self.app.spotify.login.change(lambda v: v.pop("scope"))
         s = self.app.api_state({})
         self.assertEqual((s["loggedIn"], s["canPlay"]), (True, False))
+
+    def test_update_notice(self):
+        text = "# x\n\n## 0.10.0\n- 셋\n\n## 0.2.1\n- 둘\n\n## 0.2.0\n- 하나\n"
+        self.assertEqual(newer(text, "0.2.0"), {"version": "0.10.0", "notes": ["셋", "둘"]})
+        self.assertIsNone(newer(text, "0.10.0"))
+        ours = (Path(__file__).parent.parent / "CHANGES.md").read_text("utf-8")
+        self.assertIsNone(newer(ours))
+        self.assertEqual(newer(ours, "0.0.0")["version"], VERSION)  # 버전을 올리고 CHANGES.md를 빠뜨리지 않았는지
+
+        def offline():
+            raise OSError
+        self.app.fetch_changes = offline
+        self.assertIsNone(self.app.api_news({}))
 
     def test_retry_and_limits(self):
         self.login()

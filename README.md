@@ -12,7 +12,7 @@ curl -fsSL https://raw.githubusercontent.com/jeongtae-lee/AutoQ/main/install.sh 
 
 끝나면 홈 폴더의 `Applications` 안에 AutoQ가 생겨요. 처음 열면 스포티파이 연결 방법이 화면에 나와요.
 
-**업데이트:** 앱의 설정에서 **새 버전 받기**를 누르거나, 위 명령을 다시 실행해요. 저장한 믹스는 그대로 남아요.
+**업데이트:** 새 버전이 있으면 앱을 열 때 팝업이 떠요. **업데이트**를 누르면 앱이 저절로 다시 열려요. 바뀐 점은 [CHANGES.md](CHANGES.md)에 있어요. 저장한 믹스는 그대로 남아요.
 
 **지우기:** `~/Applications/AutoQ.app`과 `~/Library/Application Support/AutoQ` 폴더를 휴지통에 넣어요. 저장한 믹스도 함께 지워져요.
 

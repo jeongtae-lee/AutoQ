@@ -79,7 +79,7 @@ function settingsView() {
   <li>앱 화면에 보이는 <b>Client ID</b>를 복사해 아래에 붙여 넣어요.</li></ol></details>
   <label for="cid">Client ID</label><div class="row"><input id="cid" value="${esc(S.clientId)}" autocomplete="off" spellcheck="false"><button data-do="client">저장</button></div>
   <h3>2. 로그인</h3>${login}
-  <h3>둘러보기와 업데이트</h3><div class="row"><button data-do="demo">가상 곡으로 보기</button><button data-do="update">새 버전 받기</button><span class="dim">지금 버전 ${esc(S.version)}</span></div></div>`;
+  <h3>둘러보기와 업데이트</h3><div class="row"><button data-do="demo">가상 곡으로 보기</button><button data-do="check">새 버전 확인</button><span class="dim">지금 버전 ${esc(S.version)}</span></div></div>`;
 }
 
 function getView() {
@@ -241,7 +241,24 @@ const actions = {
     }, 1500);
   },
   async logout() { await api("logout"); playlists = null; await refresh(); draw(); say("연결을 끊었어요. 만들어 둔 믹스는 남아 있어요."); },
-  async update() { say("새 버전을 받는 중이에요. 몇 분 걸릴 수 있어요."); await api("update"); say("받았어요. AutoQ를 닫고 다시 열면 새 버전이 켜져요."); },
+async check() {
+    say("새 버전을 확인하는 중이에요.");
+    say((await showNews()) ? "" : "지금이 최신 버전이거나, 인터넷에 연결되지 않았어요.");
+  },
+  later() { $("#news").close(); },
+  async update() {
+    const buttons = $("#news").querySelectorAll("button"), tell = (m) => ($("#newsmsg").textContent = m);
+    buttons.forEach((b) => (b.disabled = true));
+    tell("업데이트하는 중이에요. 끝나면 앱이 저절로 다시 열려요.");
+    try {
+      await api("update");
+      tell("다 됐어요. 앱을 다시 열게요.");
+      await api("restart");
+    } catch (e) {
+      tell(e.message);
+      buttons.forEach((b) => (b.disabled = false));
+    }
+  },
   async pause() { stopCut(); await api("pause"); },
   listen: () => play(current(), 0),
   async cut() {
@@ -337,6 +354,16 @@ async function play(t, seconds, more = "") {
   return true;
 }
 
+async function showNews() {
+  const n = await api("news");
+  if (!n) return false;
+  $("#newstitle").textContent = `새 버전 ${n.version}이 나왔어요`;
+  $("#news ul").innerHTML = n.notes.map((x) => `<li>${esc(x)}</li>`).join("");
+  $("#newsmsg").textContent = "";
+  if (!$("#news").open) $("#news").showModal();
+  return true;
+}
+
 async function run(work) {
   if (busy) return;
   busy = true;
@@ -392,5 +419,5 @@ document.addEventListener("change", async (e) => {
 });
 
 refresh()
-  .then(async () => { if (!mix() && S.loggedIn) await actions.get(); else draw(); document.body.dataset.ready = "yes"; })
+  .then(async () => { if (!mix() && S.loggedIn) await actions.get(); else draw(); document.body.dataset.ready = "yes"; showNews().catch(() => {}); })
   .catch((e) => say(e.message));

@@ -26,4 +26,8 @@ python3 -m unittest discover tests
 node --test tests/logic.test.mjs
 uv run python -m autoq --browser
 ```
-GitHub Actions가 Mac에서 설치와 창 열기까지 확인한다. 배포할 때는 `pyproject.toml`의 version을 올린다. (`uv lock`도 다시 실행)
+GitHub Actions가 Mac에서 설치와 창 열기까지 확인한다. 
+## 버전
+- 사용자가 1.0을 정할 때까지 0.x.y만 쓴다. 기능을 더하면 x를, 고치기만 하면 y를 올린다.
+- main에 합치는 PR마다 셋을 함께 바꾼다: `pyproject.toml`의 version, `uv.lock`(`uv lock` 실행), `CHANGES.md` 맨 위의 새 항목(`## 0.x.y`와 쉬운 한국어 `- ` 줄).
+- main에 합치면 곧 배포다. 앱은 열릴 때 main의 `CHANGES.md`를 읽어 새 버전을 팝업으로 알리고, 사용자가 눌러야 업데이트한다.
