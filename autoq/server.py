@@ -1,12 +1,16 @@
 """내 Mac 안에서만 열리는 작은 서버. 화면(web/)과 스포티파이, 저장 파일을 잇는다."""
 import html
 import json
+import os
+import re
 import secrets
 import subprocess
+import threading
 import time
 import tomllib
 import traceback
 import urllib.parse
+import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -22,15 +26,39 @@ TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css"}
 NOTES = ("bpm", "key", "energy", "drop", "brk", "drop2", "outro", "vocal", "first", "ok")
 VERSION = tomllib.loads((HERE.parent / "pyproject.toml").read_text("utf-8"))["project"]["version"]
 
+CHANGES_URL = "https://raw.githubusercontent.com/jeongtae-lee/AutoQ/main/CHANGES.md"
+
+
+def fetch_changes():
+    with urllib.request.urlopen(CHANGES_URL, timeout=8) as r:
+        return r.read().decode()
+
+
+def newer(changes, version=VERSION):
+    """CHANGES.md에서 지금보다 새로운 버전과 바뀐 점. 없으면 None."""
+    number = lambda v: tuple(map(int, v.split(".")))
+    parts = re.split(r"^## (\d+\.\d+\.\d+)\s*$", changes, flags=re.M)[1:]
+    new = [(v, text) for v, text in zip(parts[::2], parts[1::2]) if number(v) > number(version)]
+    if not new:
+        return None
+    return {"version": new[0][0], "notes": [x[2:] for _, text in new for x in text.splitlines() if x.startswith("- ")]}
+
+
+def open_spotify():
+    """스포티파이 앱을 뒤에서 켠다. 켰으면 True."""
+    return subprocess.run(["/usr/bin/open", "-g", "-a", "Spotify"], capture_output=True).returncode == 0
+
 
 class App:
     """화면이 부르는 기능. 메서드 이름이 /api/이름 이 된다."""
 
-    def __init__(self, folder=None, spotify=None, open_browser=webbrowser.open):
+    def __init__(self, folder=None, spotify=None, open_browser=webbrowser.open, open_spotify=open_spotify,
+                 fetch_changes=fetch_changes):
         folder = Path(folder or default_folder())
         self.data = JsonFile(folder / "data.json", {"tracks": {}, "mixes": {}})
         self.spotify = spotify or Spotify(JsonFile(folder / "login.json", {}))
-        self.open_browser, self.origin = open_browser, ""
+        self.fetch_changes = fetch_changes
+        self.open_browser, self.open_spotify, self.origin = open_browser, open_spotify, ""
 
     def api_state(self, _):
         return {**self.spotify.status(), **self.data.read(), "version": VERSION}
@@ -114,6 +142,39 @@ class App:
         made["done"] = True
         self._made(a["id"], made)
         return made
+
+    def api_play(self, a):
+        uri, seconds = str(a["uri"]), max(0, float(a.get("seconds") or 0))
+        if not uri.startswith("spotify:track:"):
+            raise AppError("들을 수 없는 곡이에요.")
+        device = self.spotify.computer()
+        if not device:
+            if not self.open_spotify():
+                raise AppError("Mac에 스포티파이 앱이 있어야 들을 수 있어요. 설치하고 로그인한 뒤 다시 눌러 주세요.")
+            for _ in range(10):
+                self.spotify.sleep(1)
+                device = self.spotify.computer()
+                if device:
+                    break
+            else:
+                raise AppError("스포티파이 앱이 아직 준비되지 않았어요. 앱에 같은 계정으로 로그인했는지 보고 다시 눌러 주세요.")
+        self.spotify.play(device, uri, seconds)
+
+    def api_pause(self, _):
+        self.spotify.pause()
+
+    def api_news(self, _):
+        try:
+            return newer(self.fetch_changes())
+        except (OSError, ValueError):
+            return None  # 인터넷이 없으면 조용히 넘어간다
+
+    def api_restart(self, _):
+        """이 앱이 완전히 꺼지기를 기다렸다가 다시 여는 작은 명령을 남기고 끈다."""
+        app = Path.home() / "Applications/AutoQ.app"
+        subprocess.Popen(["/bin/sh", "-c", 'while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; open "$2"',
+                          "sh", str(os.getpid()), str(app)], start_new_session=True)
+        threading.Timer(0.5, os._exit, [0]).start()
 
     def api_update(self, _):
         r = subprocess.run(["/bin/bash", str(HERE.parent / "install.sh")], capture_output=True, text=True, timeout=600)

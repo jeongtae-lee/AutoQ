@@ -6,7 +6,7 @@
 - `autoq/web/logic.js` 순서 추천, 큐 표, 섞는 법, 가져오기 형식. 순수 함수만.
 - `autoq/web/app.js` 화면. 프레임워크와 빌드 없음.
 - `autoq/server.py` 화면이 부르는 기능. `api_이름` 메서드가 `/api/이름`이 된다.
-- `autoq/spotify.py` 로그인(PKCE)과 플레이리스트.
+- `autoq/spotify.py` 로그인(PKCE), 플레이리스트, 듣기(스포티파이 앱을 원격으로 재생).
 - `autoq/store.py` 저장 파일.
 - `install.sh` 설치와 업데이트. main 브랜치를 받는다.
 
@@ -17,6 +17,7 @@
 - 스포티파이 개발자 약관은 API를 쓰는 앱의 콘텐츠 분석을 금지한다. 소리 분석은 사용자가 정하기 전에는 합치지 않는다.
 - 레코드박스 자동 조작은 사용자가 시험에 동의한 뒤에 붙인다. `ok`가 참인 곡만 대상으로 한다.
 - 레코드박스와 스포티파이가 보여 주는 키는 틀리다는 것이 사용자의 판단이다. 자동으로 가져오거나 권하지 않는다.
+- 들어 보기는 끊고 다음 곡을 트는 컷 방식만 쓰고, 다음 곡은 사용자가 눌러서 넘긴다. 자동으로 넘기지 않는다(개발자 약관 III.7). 겹치기, 페이드, 템포 맞추기, FX는 사용자가 원하지 않는다.
 - 저장 파일의 모양을 바꾸면 예전 파일도 읽히게 한다.
 
 ## 시험
@@ -25,4 +26,8 @@ python3 -m unittest discover tests
 node --test tests/logic.test.mjs
 uv run python -m autoq --browser
 ```
-GitHub Actions가 Mac에서 설치와 창 열기까지 확인한다. 배포할 때는 `pyproject.toml`의 version을 올린다. (`uv lock`도 다시 실행)
+GitHub Actions가 Mac에서 설치와 창 열기까지 확인한다. 
+## 버전
+- 사용자가 1.0을 정할 때까지 0.x.y만 쓴다. 기능을 더하면 x를, 고치기만 하면 y를 올린다.
+- main에 합치는 PR마다 셋을 함께 바꾼다: `pyproject.toml`의 version, `uv.lock`(`uv lock` 실행), `CHANGES.md` 맨 위의 새 항목(`## 0.x.y`와 쉬운 한국어 `- ` 줄).
+- main에 합치면 곧 배포다. 앱은 열릴 때 main의 `CHANGES.md`를 읽어 새 버전을 팝업으로 알리고, 사용자가 눌러야 업데이트한다.

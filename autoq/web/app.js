@@ -1,5 +1,5 @@
 // 화면. 계산은 logic.js, 저장과 스포티파이는 server.py가 맡는다.
-import { camelot, secs, clock, order, sheet, mix as mixTips, parse } from "/logic.js";
+import { cut, camelot, secs, clock, order, sheet, mix as mixTips, parse } from "/logic.js";
 
 const $ = (s) => document.querySelector(s);
 const view = $("#view");
@@ -79,7 +79,7 @@ function settingsView() {
   <li>앱 화면에 보이는 <b>Client ID</b>를 복사해 아래에 붙여 넣어요.</li></ol></details>
   <label for="cid">Client ID</label><div class="row"><input id="cid" value="${esc(S.clientId)}" autocomplete="off" spellcheck="false"><button data-do="client">저장</button></div>
   <h3>2. 로그인</h3>${login}
-  <h3>둘러보기와 업데이트</h3><div class="row"><button data-do="demo">가상 곡으로 보기</button><button data-do="update">새 버전 받기</button><span class="dim">지금 버전 ${esc(S.version)}</span></div></div>`;
+  <h3>둘러보기와 업데이트</h3><div class="row"><button data-do="demo">가상 곡으로 보기</button><button data-do="check">새 버전 확인</button><span class="dim">지금 버전 ${esc(S.version)}</span></div></div>`;
 }
 
 function getView() {
@@ -130,7 +130,7 @@ function drawDetail() {
   $("#detail").innerHTML = `<h2>${esc(t.title)}</h2><p class="dim">${esc(t.artist)} · ${clock(t.dur).split(".")[0]}${isDemo() ? "" : ` · <a href="${link(t)}" target="_blank" rel="noopener">Spotify에서 듣기</a>`}</p>
   <div class="fields">${FIELDS.map(([k, l]) => `<label>${l}<input data-f="${k}" value="${esc(t[k] || "")}" ${k === "key" ? 'placeholder="8A, Am"' : 'inputmode="decimal"'}></label>`).join("")}</div>
   <p><small class="dim">BPM은 레코드박스에서 곡을 덱에 올리면 보여요. 키는 확실할 때만 적고, 모르면 비워 둬요. 마디를 비워 두면 곡 길이로 어림해요.</small></p>
-  <div class="row"><button class="go" data-do="ok" id="ok"></button><button data-do="drop">믹스에서 빼기</button></div><div id="cues"></div>`;
+  <div class="row"><button class="go" data-do="ok" id="ok"></button>${isDemo() ? "" : `<button data-do="listen">▶ 이 곡 듣기</button>`}<button data-do="drop">믹스에서 빼기</button></div><div id="cues"></div>`;
   drawCues();
 }
 
@@ -149,7 +149,8 @@ function drawCues() {
     ${s.est.length ? '<p class="warn"><small>어림값은 소리를 듣고 정한 자리가 아니에요. 레코드박스 파형을 보고 고쳐 주세요.</small></p>' : ""}
     <h3>핫 큐</h3>${table("패드", c.hot.map((x) => row(x, pad(x))).join(""))}
     <h3>메모리 큐</h3>${table("순서", c.mem.map((x, i) => row(x, i + 1)).join(""))}
-    <h3>${next ? `다음 곡으로 섞기: ${esc(next.title)}` : "마지막 곡"}</h3><div class="box">${(next ? mixTips(t, next) : ["아웃트로에서 ECHO를 켜고 볼륨을 천천히 내려 마무리해요."]).map((x) => `<p>${x}</p>`).join("")}</div>`;
+    <h3>${next ? `다음 곡으로 섞기: ${esc(next.title)}` : "마지막 곡"}</h3><div class="box">${(next ? mixTips(t, next) : ["아웃트로에서 ECHO를 켜고 볼륨을 천천히 내려 마무리해요."]).map((x) => `<p>${x}</p>`).join("")}</div>
+    ${next && !isDemo() && cut(t, next) ? '<button data-do="cut">▶ 이어서 들어 보기</button><p><small class="dim">이 곡의 끝부분이 나와요. 위에 생기는 <b>다음 곡으로 넘기기</b>를 누르면 다음 곡이 바로 나와요.</small></p>' : ""}`;
 }
 
 // ---------- 바꾸기 ----------
@@ -222,19 +223,51 @@ const actions = {
     say("가상 곡이에요. 바꿔도 저장되지 않아요.");
   },
   async client() { await api("client", { clientId: $("#cid").value }); await refresh(); draw(); say("저장했어요. 이제 로그인해 주세요."); },
-  async login() {
+  async login(_, why = "브라우저에서 로그인하고 허용을 눌러 주세요.") {
     await api("login");
-    say("브라우저에서 로그인하고 허용을 눌러 주세요.");
+    say(why);
     clearInterval(waiting);
     const until = Date.now() + 5 * 60e3;
     waiting = setInterval(async () => {
       const s = await api("state").catch(() => null);
-      if (s?.loggedIn && s.user) { clearInterval(waiting); await refresh(); await actions.get(); say("스포티파이에 연결했어요."); }
+      if (s?.loggedIn && s.user && s.canPlay) {
+        clearInterval(waiting);
+        await refresh();
+        if (page === "mix" && mix()) draw();
+        else await actions.get();
+        say("스포티파이에 연결했어요.");
+      }
       else if (Date.now() > until) { clearInterval(waiting); say("로그인을 기다리다 멈췄어요. 다시 눌러 주세요."); }
     }, 1500);
   },
   async logout() { await api("logout"); playlists = null; await refresh(); draw(); say("연결을 끊었어요. 만들어 둔 믹스는 남아 있어요."); },
-  async update() { say("새 버전을 받는 중이에요. 몇 분 걸릴 수 있어요."); await api("update"); say("받았어요. AutoQ를 닫고 다시 열면 새 버전이 켜져요."); },
+async check() {
+    say("새 버전을 확인하는 중이에요.");
+    say((await showNews()) ? "" : "지금이 최신 버전이거나, 인터넷에 연결되지 않았어요.");
+  },
+  later() { $("#news").close(); },
+  async update() {
+    const buttons = $("#news").querySelectorAll("button"), tell = (m) => ($("#newsmsg").textContent = m);
+    buttons.forEach((b) => (b.disabled = true));
+    tell("업데이트하는 중이에요. 끝나면 앱이 저절로 다시 열려요.");
+    try {
+      await api("update");
+      tell("다 됐어요. 앱을 다시 열게요.");
+      await api("restart");
+    } catch (e) {
+      tell(e.message);
+      buttons.forEach((b) => (b.disabled = false));
+    }
+  },
+  async pause() { stopCut(); await api("pause"); },
+  listen: () => play(current(), 0),
+  async cut() {
+    const T = tracks(), a = current(), b = T[T.indexOf(a) + 1], c = cut(a, b);
+    if (!(await play(a, c.from, `, ${clock(c.out).split(".")[0]}쯤 넘기면 돼요`))) return;
+    cutTo = { t: b, seconds: c.into };
+    $("#cutnow").hidden = false;
+  },
+  cutNow: () => cutTo && play(cutTo.t, cutTo.seconds),
   link: () => importFrom($("#link").value),
   async sort() {
     if (!tracks().some((t) => t.bpm)) return say("BPM을 먼저 적어 주세요. BPM과 키를 보고 순서를 정해요.");
@@ -304,6 +337,33 @@ let saving = Promise.resolve(), pressed = Promise.resolve(), release = () => {};
 document.addEventListener("pointerdown", () => (pressed = new Promise((r) => (release = r))), true);
 for (const n of ["pointerup", "pointercancel"]) document.addEventListener(n, () => setTimeout(release), true);
 
+// 소리는 스포티파이 앱에서 난다. 두 곡을 겹치거나 섞지 않고, 사용자가 누를 때 끊고 다음 곡을 튼다.
+let cutTo = null; // 버튼을 누르면 틀 곡: { t, seconds }
+function stopCut() { cutTo = null; $("#cutnow").hidden = $("#now").hidden = true; }
+async function play(t, seconds, more = "") {
+  stopCut();
+  if (!S.loggedIn || !S.canPlay) {
+    await actions.login(null, "듣기 권한이 새로 필요해요. 브라우저에서 한 번 더 허용한 뒤 다시 눌러 주세요.");
+    return false;
+  }
+  say("스포티파이 앱에서 재생할게요.");
+  await api("play", { uri: t.uri, seconds });
+  $("#now span").textContent = `듣는 중: ${t.title} · ${clock(seconds).split(".")[0]}부터${more}`;
+  $("#now").hidden = false;
+  say();
+  return true;
+}
+
+async function showNews() {
+  const n = await api("news");
+  if (!n) return false;
+  $("#newstitle").textContent = `새 버전 ${n.version}이 나왔어요`;
+  $("#news ul").innerHTML = n.notes.map((x) => `<li>${esc(x)}</li>`).join("");
+  $("#newsmsg").textContent = "";
+  if (!$("#news").open) $("#news").showModal();
+  return true;
+}
+
 async function run(work) {
   if (busy) return;
   busy = true;
@@ -359,5 +419,5 @@ document.addEventListener("change", async (e) => {
 });
 
 refresh()
-  .then(async () => { if (!mix() && S.loggedIn) await actions.get(); else draw(); document.body.dataset.ready = "yes"; })
+  .then(async () => { if (!mix() && S.loggedIn) await actions.get(); else draw(); document.body.dataset.ready = "yes"; showNews().catch(() => {}); })
   .catch((e) => say(e.message));

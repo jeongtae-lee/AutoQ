@@ -9,7 +9,7 @@ import urllib.request
 from pathlib import Path
 
 from autoq.errors import AppError
-from autoq.server import App, make_server
+from autoq.server import VERSION, App, make_server, newer
 from autoq.spotify import Spotify
 from autoq.store import JsonFile
 
@@ -27,6 +27,7 @@ class FakeSpotify:
     def __init__(self, songs):
         self.rows = [{"item": s} for s in songs]
         self.made, self.creates, self.refreshes, self.queue, self.forms = [], 0, 0, [], []
+        self.devices, self.played = [], []
 
     def __call__(self, method, url, headers, body):
         u = urllib.parse.urlsplit(url)
@@ -42,6 +43,13 @@ class FakeSpotify:
             if r:
                 return r
         path = u.path.removeprefix("/v1")
+        if path == "/me/player/devices":
+            return ok({"devices": self.devices})
+        if path == "/me/player/play":
+            self.played.append((q["device_id"], json.loads(body)))
+            return 204, {}, b""
+        if path == "/me/player/pause":
+            return 403, {}, b"{}"  # 이미 멈춰 있음
         if path == "/me":
             return ok({"id": "me", "display_name": "나"})
         if (method, path) == ("POST", "/me/playlists"):
@@ -69,7 +77,12 @@ class Case(unittest.TestCase):
         self.fake = FakeSpotify([song(i) for i in range(230)])
         self.slept, self.opened = [], []
         login = JsonFile(Path(self.tmp.name) / "login.json", {})
-        self.app = App(self.tmp.name, Spotify(login, self.fake, self.slept.append), self.opened.append)
+        self.app = App(self.tmp.name, Spotify(login, self.fake, self.slept.append), self.opened.append, self.start_spotify)
+        self.installed = True
+
+    def start_spotify(self):
+        self.fake.devices.append({"id": "mac", "type": "Computer", "is_active": False, "is_restricted": False})
+        return self.installed
 
     def login(self):
         self.app.api_client({"clientId": "0" * 32})
@@ -119,6 +132,37 @@ class Case(unittest.TestCase):
         self.app.api_import({"playlist": PID})
         t = App(self.tmp.name).data.read()["tracks"]["spotify:track:t1"]  # 앱을 다시 켠 것처럼
         self.assertEqual((t["bpm"], t["title"]), (124, "곡 1"))
+
+    def test_play(self):
+        self.login()
+        self.assertTrue(self.app.api_state({})["canPlay"])
+        phone = {"id": "phone", "type": "Smartphone", "is_active": True, "is_restricted": False}
+        self.fake.devices = [phone]  # 휴대폰이 켜져 있어도 Mac에서 튼다
+        self.app.api_play({"uri": "spotify:track:t1", "seconds": 61.5})
+        self.assertEqual(self.fake.played, [("mac", {"uris": ["spotify:track:t1"], "position_ms": 61500})])
+        self.app.api_pause({})
+        self.fake.devices, self.installed = [phone], False
+        with self.assertRaisesRegex(AppError, "스포티파이 앱이 있어야"):
+            self.app.api_play({"uri": "spotify:track:t1"})
+
+    def test_old_login_needs_play_permission(self):
+        self.login()
+        self.app.spotify.login.change(lambda v: v.pop("scope"))
+        s = self.app.api_state({})
+        self.assertEqual((s["loggedIn"], s["canPlay"]), (True, False))
+
+    def test_update_notice(self):
+        text = "# x\n\n## 0.10.0\n- 셋\n\n## 0.2.1\n- 둘\n\n## 0.2.0\n- 하나\n"
+        self.assertEqual(newer(text, "0.2.0"), {"version": "0.10.0", "notes": ["셋", "둘"]})
+        self.assertIsNone(newer(text, "0.10.0"))
+        ours = (Path(__file__).parent.parent / "CHANGES.md").read_text("utf-8")
+        self.assertIsNone(newer(ours))
+        self.assertEqual(newer(ours, "0.0.0")["version"], VERSION)  # 버전을 올리고 CHANGES.md를 빠뜨리지 않았는지
+
+        def offline():
+            raise OSError
+        self.app.fetch_changes = offline
+        self.assertIsNone(self.app.api_news({}))
 
     def test_retry_and_limits(self):
         self.login()

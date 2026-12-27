@@ -22,3 +22,12 @@ jobs:
       - name: 창 열기
         run: |
           "$HOME/Applications/AutoQ.app/Contents/MacOS/AutoQ" --check || { cat "$HOME/Library/Application Support/AutoQ/log.txt"; exit 1; }
+      - name: 업데이트 뒤 저절로 다시 열기
+        run: |
+          pid() { lsof -tiTCP:8791 -sTCP:LISTEN; }
+          up() { for _ in $(seq 60); do pid >/dev/null && return; sleep 0.5; done; return 1; }
+          open "$HOME/Applications/AutoQ.app"; up; before=$(pid)
+          token=$(curl -s http://127.0.0.1:8791/ | sed -n 's/.*autoq-token" content="\([^"]*\)".*/\1/p')
+          curl -fsS -X POST -H "X-AutoQ: $token" -d '{}' http://127.0.0.1:8791/api/restart
+          sleep 3; up; after=$(pid)
+          echo "$before -> $after"; [ "$before" != "$after" ]; kill "$after"

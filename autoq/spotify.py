@@ -18,6 +18,7 @@ from .errors import AppError
 ACCOUNTS = "https://accounts.spotify.com"
 API = "https://api.spotify.com/v1"
 SCOPES = "playlist-read-private playlist-read-collaborative playlist-modify-private"
+PLAY_SCOPES = "user-read-playback-state user-modify-playback-state"
 
 
 def http(method, url, headers, body):
@@ -48,7 +49,8 @@ class Spotify:
     # ---------- 로그인 ----------
     def status(self):
         v = self.login.read()
-        return {"clientId": v.get("client_id", ""), "loggedIn": bool(v.get("refresh_token")), "user": v.get("user", "")}
+        return {"clientId": v.get("client_id", ""), "loggedIn": bool(v.get("refresh_token")), "user": v.get("user", ""),
+                "canPlay": set(PLAY_SCOPES.split()) <= set(v.get("scope", "").split())}  # 0.1.0에서 한 로그인에는 없다
 
     def set_client_id(self, client_id):
         client_id = str(client_id).strip()
@@ -69,7 +71,7 @@ class Spotify:
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
         return f"{ACCOUNTS}/authorize?" + urllib.parse.urlencode({
             "client_id": client_id, "response_type": "code", "redirect_uri": redirect, "state": state,
-            "code_challenge_method": "S256", "code_challenge": challenge, "scope": SCOPES})
+            "code_challenge_method": "S256", "code_challenge": challenge, "scope": f"{SCOPES} {PLAY_SCOPES}"})
 
     def finish_login(self, query):
         p = self.pending
@@ -84,7 +86,7 @@ class Spotify:
         self.login.change(lambda v: v.update(user=me.get("display_name") or me.get("id", "")))
 
     def logout(self):
-        self.login.change(lambda v: [v.pop(k, None) for k in ("access_token", "refresh_token", "expires", "user")])
+        self.login.change(lambda v: [v.pop(k, None) for k in ("access_token", "refresh_token", "expires", "user", "scope")])
 
     def _token(self, form):
         form["client_id"] = self.login.read().get("client_id", "")
@@ -104,6 +106,8 @@ class Spotify:
             v["access_token"], v["expires"] = d["access_token"], time.time() + d.get("expires_in", 3600) - 60
             if d.get("refresh_token"):
                 v["refresh_token"] = d["refresh_token"]
+            if form["grant_type"] == "authorization_code":
+                v["scope"] = d.get("scope", f"{SCOPES} {PLAY_SCOPES}")
         self.login.change(edit)
 
     def _access(self, force=False):
@@ -119,7 +123,7 @@ class Spotify:
     # ---------- 요청 ----------
     def call(self, method, path, body=None, **params):
         url = API + path + ("?" + urllib.parse.urlencode(params) if params else "")
-        data = json.dumps(body).encode() if body is not None else None
+        data = json.dumps(body).encode() if body is not None else None if method == "GET" else b""
         token, renewed = self._access(), False
         for attempt in range(4):
             status, headers, raw = self.http(
@@ -140,7 +144,7 @@ class Spotify:
             401: "스포티파이 로그인이 풀렸어요. 다시 로그인해 주세요.",
             403: "스포티파이가 허용하지 않았어요. 프리미엄 계정인지, 앱을 만든 계정으로 로그인했는지 확인해 주세요.",
             404: "플레이리스트를 찾지 못했어요. 스포티파이가 직접 만든 플레이리스트는 읽을 수 없으니, 곡을 내 플레이리스트에 옮겨 담아 주세요.",
-        }.get(status, f"스포티파이가 요청을 처리하지 못했어요. (오류 {status})"))
+        }.get(status, f"스포티파이가 요청을 처리하지 못했어요. (오류 {status})"), status)
 
     def pages(self, path, limit):
         offset = 0
@@ -190,6 +194,29 @@ class Spotify:
         self.call("PUT", f"/playlists/{pid}/items", {"uris": uris[:100]})
         for i in range(100, len(uris), 100):
             self.call("POST", f"/playlists/{pid}/items", {"uris": uris[i:i + 100]})
+
+    # ---------- 듣기 (소리는 Mac의 스포티파이 앱에서 난다) ----------
+    def computer(self):
+        """소리를 낼 컴퓨터의 id. 휴대폰이나 스피커에서 갑자기 소리가 나지 않게 컴퓨터만 고른다."""
+        found = [d for d in self.call("GET", "/me/player/devices").get("devices") or []
+                 if d.get("id") and d.get("type", "").lower() == "computer" and not d.get("is_restricted")]
+        found.sort(key=lambda d: not d.get("is_active"))
+        return found[0]["id"] if found else None
+
+    def play(self, device, uri, seconds):
+        try:
+            self.call("PUT", "/me/player/play", {"uris": [uri], "position_ms": round(seconds * 1000)}, device_id=device)
+        except AppError as e:
+            if e.status == 404:
+                raise AppError("스포티파이 앱을 찾지 못했어요. 스포티파이 앱에서 아무 곡이나 한 번 틀고 다시 눌러 주세요.") from e
+            raise
+
+    def pause(self):
+        try:
+            self.call("PUT", "/me/player/pause")
+        except AppError as e:
+            if e.status not in (403, 404):  # 이미 멈춰 있으면 이렇게 답한다
+                raise
 
 
 def track(t):

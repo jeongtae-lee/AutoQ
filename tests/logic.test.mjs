@@ -1,7 +1,7 @@
 // node --test tests/logic.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
-import { camelot, keyGap, order, parse, sheet, tempo } from "../autoq/web/logic.js";
+import { cut, camelot, keyGap, order, parse, sheet, tempo } from "../autoq/web/logic.js";
 
 test("키 표기", () => {
   assert.equal(camelot("Am"), "8A");
@@ -20,6 +20,12 @@ test("적은 마디가 어림값보다 앞선다", () => {
   assert.equal(c.hot.find((x) => x.pad === "C").b, 33);
   assert.equal(c.s.at(33), 64);
   assert.ok(!c.s.est.includes("drop") && c.s.est.includes("outro"));
+});
+test("컷으로 들어 볼 자리", () => {
+  const a = { bpm: 120, dur: 240, drop: 33, brk: 65, drop2: 81, outro: 105 };
+  assert.deepEqual(cut(a, { ...a, bpm: 122 }), { from: 196, out: 208, into: 0 });
+  assert.equal(cut(a, { ...a, bpm: 150 }).into, (32 * 240) / 150); // 템포 차이가 크면 드롭부터
+  assert.equal(cut(a, { bpm: 0, dur: 200 }), null);
 });
 test("듣기 도구의 한 줄을 읽는다", () => {
   assert.deepEqual(parse("가수 - 제목 | 124 | 8A | 3:20 | 17,,65,97,0.35")[0],
