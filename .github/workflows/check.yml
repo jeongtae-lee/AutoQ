@@ -1,0 +1,24 @@
+name: check
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: 계산 시험
+        run: node --test tests/logic.test.mjs
+      - name: 설치 (두 번째는 업데이트)
+        run: |
+          AUTOQ_SRC="$PWD" ./install.sh
+          AUTOQ_SRC="$PWD" ./install.sh
+      - name: 앱 시험
+        run: '"$HOME/Library/Application Support/AutoQ/venv/bin/python" -m unittest discover tests'
+      - name: 창 열기
+        run: |
+          "$HOME/Applications/AutoQ.app/Contents/MacOS/AutoQ" --check || { cat "$HOME/Library/Application Support/AutoQ/log.txt"; exit 1; }
