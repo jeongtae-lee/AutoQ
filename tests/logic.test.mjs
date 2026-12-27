@@ -23,8 +23,8 @@ test("적은 마디가 어림값보다 앞선다", () => {
 });
 test("컷으로 들어 볼 자리", () => {
   const a = { bpm: 120, dur: 240, drop: 33, brk: 65, drop2: 81, outro: 105 };
-  assert.deepEqual(cut(a, { ...a, bpm: 122 }), { from: 196, out: 208, into: 0 });
-  assert.equal(cut(a, { ...a, bpm: 150 }).into, (32 * 240) / 150); // 템포 차이가 크면 드롭부터
+  assert.deepEqual(cut(a, { ...a, bpm: 122 }), { from: 196, out: 208, into: (32 * 240) / 122 });
+  assert.equal(cut(a, { ...a, cutin: 0 }).into, 0); // 직접 정한 시간이 앞선다
   assert.equal(cut(a, { bpm: 0, dur: 200 }), null);
 });
 test("듣기 도구의 한 줄을 읽는다", () => {

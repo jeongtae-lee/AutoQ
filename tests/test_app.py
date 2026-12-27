@@ -27,7 +27,7 @@ class FakeSpotify:
     def __init__(self, songs):
         self.rows = [{"item": s} for s in songs]
         self.made, self.creates, self.refreshes, self.queue, self.forms = [], 0, 0, [], []
-        self.devices, self.played = [], []
+        self.devices, self.played, self.progress = [], [], 62_000
 
     def __call__(self, method, url, headers, body):
         u = urllib.parse.urlsplit(url)
@@ -47,6 +47,11 @@ class FakeSpotify:
             return ok({"devices": self.devices})
         if path == "/me/player/play":
             self.played.append((q["device_id"], json.loads(body)))
+            return 204, {}, b""
+        if path == "/me/player":
+            return ok({"progress_ms": self.progress})
+        if path == "/me/player/seek":
+            self.played.append((q["device_id"], int(q["position_ms"])))
             return 204, {}, b""
         if path == "/me/player/pause":
             return 403, {}, b"{}"  # 이미 멈춰 있음
@@ -140,6 +145,9 @@ class Case(unittest.TestCase):
         self.fake.devices = [phone]  # 휴대폰이 켜져 있어도 Mac에서 튼다
         self.app.api_play({"uri": "spotify:track:t1", "seconds": 61.5})
         self.assertEqual(self.fake.played, [("mac", {"uris": ["spotify:track:t1"], "position_ms": 61500})])
+        self.fake.progress = 700  # 위치를 무시하고 처음부터 틀었으면 옮긴다
+        self.app.api_play({"uri": "spotify:track:t1", "seconds": 61.5})
+        self.assertEqual(self.fake.played[-1], ("mac", 61500))
         self.app.api_pause({})
         self.fake.devices, self.installed = [phone], False
         with self.assertRaisesRegex(AppError, "스포티파이 앱이 있어야"):

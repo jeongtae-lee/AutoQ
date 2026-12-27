@@ -23,7 +23,7 @@ HERE = Path(__file__).parent
 WEB = HERE / "web"
 PORT = 8791  # README와 화면 안내에 적힌 http://127.0.0.1:8791/callback 과 같아야 한다.
 TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css"}
-NOTES = ("bpm", "key", "energy", "drop", "brk", "drop2", "outro", "vocal", "first", "ok")
+NOTES = ("bpm", "key", "energy", "drop", "brk", "drop2", "outro", "vocal", "first", "ok", "cutin")
 VERSION = tomllib.loads((HERE.parent / "pyproject.toml").read_text("utf-8"))["project"]["version"]
 
 CHANGES_URL = "https://raw.githubusercontent.com/jeongtae-lee/AutoQ/main/CHANGES.md"
