@@ -158,7 +158,7 @@ function cutBox(a, b) {
   const c = cut(a, b), B = sheet(b);
   const spots = B.hot.filter((x) => x.pad !== "H").map((x) => [x.name, Math.round(B.s.at(x.b))]);
   return `<div class="box"><p><b>이어서 들어 보기</b></p>
-  <div class="row"><label>다음 곡 시작 시간 (분:초)<input id="cutin" value="${mmss(c.into)}" placeholder="${mmss(B.s.at(B.s.drop))}"></label>
+  <div class="fields"><label>다음 곡 시작 시간 (분:초)<input id="cutin" value="${mmss(c.into)}" placeholder="${mmss(B.s.at(B.s.drop))}"></label>
   <label>큐에서 고르기<select id="cutspot"><option value="">직접 적음</option>${spots.map(([n, s]) => `<option value="${s}" ${s === Math.round(c.into) ? "selected" : ""}>${n} ${mmss(s)}</option>`).join("")}</select></label></div>
   <button data-do="cut">▶ ${mmss(c.from)}부터 듣기</button>
   <p><small class="dim">이 곡의 끝부분이 나오면 위에 생기는 버튼을 눌러요. 다음 곡이 정한 시간부터 바로 나와요.</small></p></div>`;
