@@ -150,7 +150,7 @@ function drawCues() {
     <h3>핫 큐</h3>${table("패드", c.hot.map((x) => row(x, pad(x))).join(""))}
     <h3>메모리 큐</h3>${table("순서", c.mem.map((x, i) => row(x, i + 1)).join(""))}
     <h3>${next ? `다음 곡으로 섞기: ${esc(next.title)}` : "마지막 곡"}</h3><div class="box">${(next ? mixTips(t, next) : ["아웃트로에서 ECHO를 켜고 볼륨을 천천히 내려 마무리해요."]).map((x) => `<p>${x}</p>`).join("")}</div>
-    ${next && !isDemo() && cut(t, next) ? '<button data-do="cut">▶ 이어서 들어 보기</button><p><small class="dim">이 곡 끝부분을 12초쯤 듣고 다음 곡으로 바로 넘어가요. 겹치거나 템포를 맞추지는 않아요.</small></p>' : ""}`;
+    ${next && !isDemo() && cut(t, next) ? '<button data-do="cut">▶ 이어서 들어 보기</button><p><small class="dim">이 곡의 끝부분이 나와요. 위에 생기는 <b>다음 곡으로 넘기기</b>를 누르면 다음 곡이 바로 나와요.</small></p>' : ""}`;
 }
 
 // ---------- 바꾸기 ----------
@@ -246,9 +246,11 @@ const actions = {
   listen: () => play(current(), 0),
   async cut() {
     const T = tracks(), a = current(), b = T[T.indexOf(a) + 1], c = cut(a, b);
-    if (!(await play(a, c.from, ` · 곧 ${b.title}`))) return;
-    cutTimer = setTimeout(() => play(b, c.into).catch((e) => say(e.message)), (c.out - c.from) * 1000);
+    if (!(await play(a, c.from, `, ${clock(c.out).split(".")[0]}쯤 넘기면 돼요`))) return;
+    cutTo = { t: b, seconds: c.into };
+    $("#cutnow").hidden = false;
   },
+  cutNow: () => cutTo && play(cutTo.t, cutTo.seconds),
   link: () => importFrom($("#link").value),
   async sort() {
     if (!tracks().some((t) => t.bpm)) return say("BPM을 먼저 적어 주세요. BPM과 키를 보고 순서를 정해요.");
@@ -318,9 +320,9 @@ let saving = Promise.resolve(), pressed = Promise.resolve(), release = () => {};
 document.addEventListener("pointerdown", () => (pressed = new Promise((r) => (release = r))), true);
 for (const n of ["pointerup", "pointercancel"]) document.addEventListener(n, () => setTimeout(release), true);
 
-// 소리는 스포티파이 앱에서 난다. 두 곡을 겹치거나 섞지 않고, 끊고 바로 다음 곡을 튼다.
-let cutTimer = null;
-function stopCut() { clearTimeout(cutTimer); $("#now").hidden = true; }
+// 소리는 스포티파이 앱에서 난다. 두 곡을 겹치거나 섞지 않고, 사용자가 누를 때 끊고 다음 곡을 튼다.
+let cutTo = null; // 버튼을 누르면 틀 곡: { t, seconds }
+function stopCut() { cutTo = null; $("#cutnow").hidden = $("#now").hidden = true; }
 async function play(t, seconds, more = "") {
   stopCut();
   if (!S.loggedIn || !S.canPlay) {
