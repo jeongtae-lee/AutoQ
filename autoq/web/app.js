@@ -96,7 +96,7 @@ function mixView() {
   <div class="row"><select id="curve" aria-label="흐름"><option value="rise">점점 올리기</option><option value="arc">올렸다가 내리기</option></select>
   <button data-do="sort">순서 추천</button><button data-do="undo" id="undo">되돌리기</button></div>
   <ol class="list" id="list"></ol>
-  <details><summary>BPM과 키 한꺼번에 넣기</summary><p><small class="dim">스포티파이는 BPM과 키를 알려 주지 않아요. 아래처럼 한 줄에 한 곡씩 적거나, 레코드박스에서 내보낸 재생목록 txt를 고르면 제목이 같은 곡에 채워요. 길이는 비워도 돼요.</small></p>
+  <details><summary>BPM과 키 한꺼번에 넣기</summary><p><small class="dim">스포티파이는 BPM과 키를 알려 주지 않아요. 아래처럼 한 줄에 한 곡씩 적거나, 레코드박스에서 내보낸 재생목록 txt를 고르면 제목이 같은 곡에 BPM을 채워요. txt에 적힌 키는 틀릴 수 있어 쓰지 않아요.</small></p>
   <textarea id="paste" rows="4" aria-label="BPM과 키" placeholder="아티스트 - 제목 | 124 | 8A"></textarea>
   <div class="row"><button data-do="paste">채우기</button><input type="file" id="file" accept=".txt,text/plain" aria-label="레코드박스 재생목록 txt"></div></details>
   ${isDemo() ? "" : `<details ${found.length ? "open" : ""}><summary>비슷한 곡 찾아 넣기</summary>
@@ -129,7 +129,7 @@ function drawDetail() {
   if (!t) return ($("#detail").innerHTML = '<p class="dim">왼쪽에서 곡을 골라 주세요.</p>');
   $("#detail").innerHTML = `<h2>${esc(t.title)}</h2><p class="dim">${esc(t.artist)} · ${clock(t.dur).split(".")[0]}${isDemo() ? "" : ` · <a href="${link(t)}" target="_blank" rel="noopener">Spotify에서 듣기</a>`}</p>
   <div class="fields">${FIELDS.map(([k, l]) => `<label>${l}<input data-f="${k}" value="${esc(t[k] || "")}" ${k === "key" ? 'placeholder="8A, Am"' : 'inputmode="decimal"'}></label>`).join("")}</div>
-  <p><small class="dim">BPM과 키는 레코드박스에서 곡을 덱에 올리면 보이는 값을 적어요. 마디를 비워 두면 곡 길이로 어림해요.</small></p>
+  <p><small class="dim">BPM은 레코드박스에서 곡을 덱에 올리면 보여요. 키는 확실할 때만 적고, 모르면 비워 둬요. 마디를 비워 두면 곡 길이로 어림해요.</small></p>
   <div class="row"><button class="go" data-do="ok" id="ok"></button><button data-do="drop">믹스에서 빼기</button></div><div id="cues"></div>`;
   drawCues();
 }
@@ -179,7 +179,7 @@ async function importFrom(playlist) {
   say(`${r.count}곡을 가져왔어요.${r.skipped ? ` 겹치거나 쓸 수 없는 ${r.skipped}개는 뺐어요.` : ""}`);
 }
 const same = (s) => String(s || "").toLowerCase().normalize("NFKC").replace(/[^\p{L}\p{N}]/gu, "");
-async function fill(text) {
+async function fill(text, withKey = true) {
   const rows = parse(text), notes = {}, missed = [];
   for (const r of rows) {
     const hits = tracks().filter((t) => same(t.title) === same(r.title));
@@ -187,7 +187,7 @@ async function fill(text) {
     const t = exact.length === 1 ? exact[0] : !r.artist && hits.length === 1 ? hits[0] : null;
     if (!t) { missed.push(r.title); continue; }
     const n = {};
-    for (const k of ["bpm", "key", "drop", "brk", "drop2", "outro", "first"]) if (r[k]) n[k] = r[k];
+    for (const k of ["bpm", "key", "drop", "brk", "drop2", "outro", "first"]) if (r[k] && (k !== "key" || withKey)) n[k] = r[k];
     if (Object.keys(n).length) notes[t.uri] = { ...n, ok: false };
   }
   await saveNotes(notes);
@@ -342,7 +342,7 @@ document.addEventListener("change", async (e) => {
   if (el.id === "file" && el.files[0]) {
     const u = new Uint8Array(await el.files[0].arrayBuffer());
     const enc = u[0] === 255 && u[1] === 254 ? "utf-16le" : u[0] === 254 && u[1] === 255 ? "utf-16be" : "utf-8";
-    return run(() => fill(new TextDecoder(enc).decode(u)));
+    return run(() => fill(new TextDecoder(enc).decode(u), false));
   }
   const k = el.dataset.f, t = current();
   if (!k || !t) return;
