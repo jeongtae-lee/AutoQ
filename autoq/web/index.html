@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="autoq-token" content="{{TOKEN}}">
+<title>AutoQ</title>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header>
+  <h1>AutoQ</h1>
+  <select id="mixes" aria-label="믹스 고르기"></select>
+  <button data-do="get">플레이리스트 가져오기</button>
+  <span class="grow"></span>
+  <button data-do="settings">설정</button>
+</header>
+<p id="msg" role="status"></p>
+<main id="view"></main>
+<footer>곡 정보: Spotify · 원래 플레이리스트와 레코드박스는 바꾸지 않아요.</footer>
+</body>
+</html>
