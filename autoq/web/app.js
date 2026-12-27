@@ -150,7 +150,18 @@ function drawCues() {
     <h3>핫 큐</h3>${table("패드", c.hot.map((x) => row(x, pad(x))).join(""))}
     <h3>메모리 큐</h3>${table("순서", c.mem.map((x, i) => row(x, i + 1)).join(""))}
     <h3>${next ? `다음 곡으로 섞기: ${esc(next.title)}` : "마지막 곡"}</h3><div class="box">${(next ? mixTips(t, next) : ["아웃트로에서 ECHO를 켜고 볼륨을 천천히 내려 마무리해요."]).map((x) => `<p>${x}</p>`).join("")}</div>
-    ${next && !isDemo() && cut(t, next) ? '<button data-do="cut">▶ 이어서 들어 보기</button><p><small class="dim">이 곡의 끝부분이 나와요. 위에 생기는 <b>다음 곡으로 넘기기</b>를 누르면 다음 곡이 바로 나와요.</small></p>' : ""}`;
+    ${next && !isDemo() && cut(t, next) ? cutBox(t, next) : ""}`;
+}
+
+const mmss = (s) => clock(Math.round(s)).split(".")[0];
+function cutBox(a, b) {
+  const c = cut(a, b), B = sheet(b);
+  const spots = B.hot.filter((x) => x.pad !== "H").map((x) => [x.name, Math.round(B.s.at(x.b))]);
+  return `<div class="box"><p><b>이어서 들어 보기</b></p>
+  <div class="row"><label>다음 곡 시작 시간 (분:초)<input id="cutin" value="${mmss(c.into)}" placeholder="${mmss(B.s.at(B.s.drop))}"></label>
+  <label>큐에서 고르기<select id="cutspot"><option value="">직접 적음</option>${spots.map(([n, s]) => `<option value="${s}" ${s === Math.round(c.into) ? "selected" : ""}>${n} ${mmss(s)}</option>`).join("")}</select></label></div>
+  <button data-do="cut">▶ ${mmss(c.from)}부터 듣기</button>
+  <p><small class="dim">이 곡의 끝부분이 나오면 위에 생기는 버튼을 눌러요. 다음 곡이 정한 시간부터 바로 나와요.</small></p></div>`;
 }
 
 // ---------- 바꾸기 ----------
@@ -264,7 +275,7 @@ async check() {
   async cut() {
     const T = tracks(), a = current(), b = T[T.indexOf(a) + 1], c = cut(a, b);
     if (!(await play(a, c.from, `, ${clock(c.out).split(".")[0]}쯤 넘기면 돼요`))) return;
-    cutTo = { t: b, seconds: c.into };
+    setCut(a, b);
     $("#cutnow").hidden = false;
   },
   cutNow: () => cutTo && play(cutTo.t, cutTo.seconds),
@@ -340,6 +351,10 @@ for (const n of ["pointerup", "pointercancel"]) document.addEventListener(n, () 
 // 소리는 스포티파이 앱에서 난다. 두 곡을 겹치거나 섞지 않고, 사용자가 누를 때 끊고 다음 곡을 튼다.
 let cutTo = null; // 버튼을 누르면 틀 곡: { t, seconds }
 function stopCut() { cutTo = null; $("#cutnow").hidden = $("#now").hidden = true; }
+function setCut(a, b) {
+  cutTo = { a, t: b, seconds: cut(a, b).into };
+  $("#cutnow").textContent = `다음 곡 ${mmss(cutTo.seconds)}부터 듣기`;
+}
 async function play(t, seconds, more = "") {
   stopCut();
   if (!S.loggedIn || !S.canPlay) {
@@ -403,6 +418,20 @@ document.addEventListener("change", async (e) => {
     const u = new Uint8Array(await el.files[0].arrayBuffer());
     const enc = u[0] === 255 && u[1] === 254 ? "utf-16le" : u[0] === 254 && u[1] === 255 ? "utf-16be" : "utf-8";
     return run(() => fill(new TextDecoder(enc).decode(u), false));
+  }
+  if (el.id === "cutin" || el.id === "cutspot") {
+    const T = tracks(), a = current(), b = T[T.indexOf(a) + 1], raw = el.value.trim();
+    if (el.id === "cutspot" && !raw) return;
+    const v = !raw ? null : el.id === "cutspot" ? +raw : secs(raw); // 비우면 드롭으로 돌아간다
+    if (raw && (!/^\d+(:\d{1,2})?$/.test(raw) || v >= b.dur)) say(`시간은 1:05처럼, 곡 길이 ${mmss(b.dur)}보다 짧게 적어 주세요.`);
+    else {
+      saving = saveNotes({ [b.uri]: { cutin: v } }).then(() => say(), (err) => say(err.message));
+      await saving;
+      if (cutTo?.t === b) setCut(cutTo.a, b);
+    }
+    await pressed;
+    if (page === "mix" && current() === a) drawCues();
+    return;
   }
   const k = el.dataset.f, t = current();
   if (!k || !t) return;

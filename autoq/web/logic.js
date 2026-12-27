@@ -233,12 +233,13 @@ function parse(text) {
   }).filter((t) => t.title);
 }
 
-// 컷으로 들어 볼 자리(초). 앞 곡은 아웃트로 바로 앞까지, 다음 곡은 섞는 법에서 권하는 첫 박이나 드롭부터.
+// 컷으로 들어 볼 자리(초). 앞 곡은 아웃트로 바로 앞까지, 다음 곡은 드롭(후렴)부터.
+// 사용자가 다음 곡의 시작 시간(cutin)을 정했으면 그 값을 쓴다.
 function cut(a, b) {
-  const A = shape(a), B = shape(b), t = tempo(a.bpm, b.bpm);
-  if (!A || !B || !t || A.bad || B.bad) return null;
+  const A = shape(a), B = shape(b);
+  if (!A || !B || A.bad || B.bad) return null;
   const out = A.at(A.outro);
-  return { from: Math.max(0, out - 12), out, into: B.at(Math.abs(t.p) > 6 ? B.drop : 1) };
+  return { from: Math.max(0, out - 12), out, into: b.cutin ?? B.at(B.drop) };
 }
 
 export { cut, camelot, secs, clock, keyGap, tempo, order, shape, sheet, mix, parse };

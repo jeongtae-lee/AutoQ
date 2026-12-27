@@ -1,6 +1,6 @@
 [project]
 name = "autoq"
-version = "0.2.0"
+version = "0.3.0"
 description = "스포티파이 플레이리스트로 디제잉 믹스를 준비하는 개인용 Mac 앱"
 requires-python = ">=3.13"
 dependencies = ["pywebview==6.2.1; sys_platform == 'darwin'"]

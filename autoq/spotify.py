@@ -210,6 +210,13 @@ class Spotify:
             if e.status == 404:
                 raise AppError("스포티파이 앱을 찾지 못했어요. 스포티파이 앱에서 아무 곡이나 한 번 틀고 다시 눌러 주세요.") from e
             raise
+        if seconds < 3:
+            return
+        # 앱이 막 켜졌을 때는 시작 위치를 무시하고 처음부터 틀 수 있다. 확인하고 옮긴다.
+        self.sleep(0.7)
+        now = self.call("GET", "/me/player")
+        if (now.get("progress_ms") or 0) < seconds * 1000 - 3000:
+            self.call("PUT", "/me/player/seek", position_ms=round(seconds * 1000), device_id=device)
 
     def pause(self):
         try:
